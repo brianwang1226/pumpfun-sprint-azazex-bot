@@ -137,6 +137,8 @@ interface BurstStats {
   buys: number;
   wallets: number;
   net: number;
+  netEarly: number;
+  netLate: number;
   rise: number;
   highShare: number;
   whaleShare: number;
@@ -210,6 +212,8 @@ export function makeBot(t: Tune = TUNE): Bot {
       buys,
       wallets: wallets.size,
       net: buySol - sellSol,
+      netEarly,
+      netLate,
       rise: lastPrice / firstPrice - 1,
       highShare: lastPrice / top,
       whaleShare: buySol > 0 ? whale / buySol : 1,
@@ -230,25 +234,8 @@ export function makeBot(t: Tune = TUNE): Bot {
     if (s.highShare < t.holdHigh) return false;
     if (s.whaleShare > t.maxWhale) return false;
     // Inflow must be speeding up: the second half beats the first.
-    if (netLateOf(c, now) <= 0) return false;
+    if (s.netLate <= 0 || s.netLate < t.accel * s.netEarly) return false;
     return true;
-  }
-
-  // Net inflow in the second half of the window, for the acceleration gate.
-  function netLateOf(c: Coin, now: number): number {
-    const start = now - t.windowSlots;
-    const mid = now - t.windowSlots / 2;
-    let early = 0;
-    let late = 0;
-    for (const tick of c.tape) {
-      if (tick.slot <= start) continue;
-      const flow = tick.buy ? tick.sol : -tick.sol;
-      if (tick.slot <= mid) early += flow;
-      else late += flow;
-    }
-    // Acceleration means late >= accel * early, with late positive.
-    if (late <= 0) return -1;
-    return late - t.accel * early;
   }
 
   // Should this holding be sold now? Profit target, stop, trailing stop
